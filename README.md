@@ -1,5 +1,17 @@
 # backlog-cli CLI
 
+## Install with Homebrew
+
+You need GitHub access to `takuji/homebrew-tap` and `takuji/backlog-cli-go`,
+with SSH authentication configured.
+
+```sh
+brew tap takuji/tap git@github.com:takuji/homebrew-tap.git
+brew install takuji/tap/backlog-cli
+```
+
+## Build from source
+
 Build and install the Go port from this checkout.
 
 ```sh
