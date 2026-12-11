@@ -12,7 +12,6 @@ import (
 	"os/signal"
 	"sort"
 	"strings"
-	"time"
 
 	backlog "github.com/takuji/backlog-api-client-go"
 )
@@ -48,6 +47,12 @@ const idPage = "count min-id=minId max-id=maxId order"
 const issueFields = "title=summary description type=issueTypeId priority=priorityId assignee=assigneeId category=categoryId[] version=versionId[] milestone=milestoneId[] parent-issue=parentIssueId start-date=startDate due-date=dueDate estimated-hours=estimatedHours actual-hours=actualHours notify=notifiedUserId[] attachment=attachmentId[]"
 
 var commands = map[string]command{
+	"auth login":            {flags: "method with-token!"},
+	"auth logout":           {},
+	"auth status":           {flags: "show-token!"},
+	"auth switch":           {},
+	"auth token":            {},
+	"auth refresh":          {},
 	"api":                   {args: []string{"endpoint"}},
 	"project list":          query("projects", "archived! all!"),
 	"project view":          get("projects/{project}"),
@@ -100,7 +105,7 @@ var commands = map[string]command{
 var aliases = map[string]string{
 	"p": "project", "R": "repo", "X": "method", "f": "field", "F": "raw-field",
 	"b": "body", "t": "title", "d": "description", "c": "comment", "S": "status", "P": "priority", "T": "type", "a": "assignee",
-	"k": "keyword", "L": "count", "s": "space", "h": "help",
+	"k": "keyword", "L": "count", "s": "space", "h": "help", "m": "method",
 }
 
 type optionKind int
@@ -139,6 +144,9 @@ func optionsFor(name string, cmd command) map[string]option {
 	if _, ok := opts["project-ids"]; ok {
 		opts["project"] = opts["project-ids"]
 		delete(opts, "project-ids")
+	}
+	if strings.HasPrefix(name, "auth ") {
+		delete(opts, "json")
 	}
 	if name == "api" {
 		for _, name := range []string{"method", "field", "raw-field"} {
@@ -235,17 +243,11 @@ func run(ctx context.Context, args []string, env func(string) string, in io.Read
 		return fmt.Errorf("usage: %s", usage(name, cmd))
 	}
 	host := last(flags["space"])
-	if host == "" {
-		host = env("BACKLOG_SPACE")
+	auth := authSession{env: env, in: in, out: out, httpClient: httpClient}
+	if strings.HasPrefix(name, "auth ") {
+		return auth.run(ctx, name, host, flags)
 	}
-	if host == "" {
-		return errors.New("set BACKLOG_SPACE or pass --space")
-	}
-	key := env("BACKLOG_API_KEY")
-	if key == "" {
-		return errors.New("set BACKLOG_API_KEY")
-	}
-	client, err := backlog.NewClient(backlog.Config{Host: host, APIKey: key, UserAgent: "backlog-cli", Timeout: 30 * time.Second, HTTPClient: httpClient})
+	client, err := auth.client(ctx, host)
 	if err != nil {
 		return err
 	}
@@ -457,7 +459,7 @@ func help(out io.Writer, prefix string) error {
 	for _, name := range names {
 		lines = append(lines, "  "+usage(name, commands[name]))
 	}
-	lines = append(lines, "", "Set BACKLOG_SPACE and BACKLOG_API_KEY to authenticate.")
+	lines = append(lines, "", "Run backlog-cli auth login or set BACKLOG_SPACE and BACKLOG_API_KEY to authenticate.")
 	_, err := fmt.Fprintln(out, strings.Join(lines, "\n"))
 	return err
 }
