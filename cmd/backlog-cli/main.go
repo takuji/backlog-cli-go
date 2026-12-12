@@ -90,6 +90,9 @@ var commands = map[string]command{
 	"wiki history":          query("wikis/{id}/history", idPage, "id"),
 	"wiki attachments":      get("wikis/{id}/attachments", "id"),
 	"category list":         get("projects/{project}/categories"),
+	"category create":       {method: "POST", path: "projects/{project}/categories", flags: "name"},
+	"category edit":         {method: "PATCH", path: "projects/{project}/categories/{category}", args: []string{"category"}, flags: "name"},
+	"category delete":       {method: "DELETE", path: "projects/{project}/categories/{category}", args: []string{"category"}, flags: "yes!"},
 	"milestone list":        get("projects/{project}/versions"),
 	"issue-type list":       get("projects/{project}/issueTypes"),
 	"space activities":      query("space/activities", idPage+" activity-type=activityTypeId[]"),
@@ -182,6 +185,12 @@ func execute(ctx context.Context, name string, cmd command, opts map[string]opti
 		return auth.browse(ctx, host, last(positional), flags)
 	case "dashboard":
 		return auth.dashboard(ctx, host, flags)
+	}
+	if strings.HasPrefix(name, "category ") {
+		proceed, err := prepareCategory(name, flags, positional, env, in, out)
+		if err != nil || !proceed {
+			return err
+		}
 	}
 	client, err := auth.client(ctx, host)
 	if err != nil {
@@ -302,7 +311,7 @@ func prepare(ctx context.Context, client *backlog.Client, cmd command, opts map[
 	for name, values := range flags {
 		key := opts[name].key
 		switch name {
-		case "project", "repo", "comments", "list":
+		case "project", "repo", "comments", "list", "yes":
 			continue
 		}
 		if key == "" {

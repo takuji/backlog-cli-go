@@ -88,6 +88,8 @@ func cliFlags(opts map[string]option) []cli.Flag {
 			short = append(short, "b")
 		case "commit":
 			short = append(short, "c")
+		case "name":
+			short = append(short, "n")
 		}
 		slices.Sort(short)
 
