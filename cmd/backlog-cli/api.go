@@ -65,7 +65,7 @@ func apiFields(flags map[string][]string, in io.Reader) (backlog.Params, error) 
 
 func projectIDs(ctx context.Context, client *backlog.Client, value string) ([]int64, error) {
 	var ids []int64
-	for _, project := range strings.Split(value, ",") {
+	for project := range strings.SplitSeq(value, ",") {
 		project = strings.TrimSpace(project)
 		if project == "" {
 			return nil, errors.New("--project contains an empty project key")

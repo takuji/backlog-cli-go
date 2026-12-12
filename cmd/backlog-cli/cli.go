@@ -13,13 +13,15 @@ import (
 
 func run(ctx context.Context, args []string, env func(string) string, in io.Reader, out io.Writer, httpClient *http.Client) error {
 	root := &cli.Command{
-		Name:         "backlog-cli",
-		Usage:        "Backlog command-line client",
-		Description:  "Run backlog-cli auth login or set BACKLOG_SPACE and BACKLOG_API_KEY to authenticate.",
-		Reader:       in,
-		Writer:       out,
-		Action:       showHelpOrUnknownCommand,
-		OnUsageError: returnUsageError,
+		Name:                            "backlog-cli",
+		EnableShellCompletion:           true,
+		ConfigureShellCompletionCommand: configureCompletion,
+		Usage:                           "Backlog command-line client",
+		Description:                     "Run backlog-cli auth login or set BACKLOG_SPACE and BACKLOG_API_KEY to authenticate.",
+		Reader:                          in,
+		Writer:                          out,
+		Action:                          showHelpOrUnknownCommand,
+		OnUsageError:                    returnUsageError,
 	}
 	names := make([]string, 0, len(commands))
 	for name := range commands {
@@ -80,6 +82,12 @@ func cliFlags(opts map[string]option) []cli.Flag {
 			if canonical == name {
 				short = append(short, alias)
 			}
+		}
+		switch name {
+		case "branch":
+			short = append(short, "b")
+		case "commit":
+			short = append(short, "c")
 		}
 		slices.Sort(short)
 

@@ -50,8 +50,24 @@ command options. `--space` overrides `BACKLOG_SPACE`. Commands that accept
 a project or repository option can also use `BACKLOG_PROJECT` or
 `BACKLOG_REPO`, respectively.
 
-The CLI writes JSON by default. Shell completion and some dedicated subcommands
-are pending. Use `backlog-cli api`
+## Browser, dashboard, and shell completion
+
+```sh
+backlog-cli browse PROJECT-123 --no-browser
+backlog-cli browse -p PROJECT --board
+backlog-cli dashboard
+backlog-cli dashboard --json
+backlog-cli dashboard --web
+```
+
+Inside a Backlog Git repository, `browse` also accepts an issue number, a file
+path with an optional line number, or a directory path ending in `/`.
+Use `backlog-cli completion bash`, `backlog-cli completion zsh`, or
+`backlog-cli completion fish` to generate a script to source in your shell.
+
+## Direct API access
+
+API commands write JSON by default. Use `backlog-cli api`
 to call other Backlog API v2 endpoints. For example, this PATCH reads the
 description from a file.
 

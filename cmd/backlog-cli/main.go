@@ -46,6 +46,8 @@ const idPage = "count min-id=minId max-id=maxId order"
 const issueFields = "title=summary description type=issueTypeId priority=priorityId assignee=assigneeId category=categoryId[] version=versionId[] milestone=milestoneId[] parent-issue=parentIssueId start-date=startDate due-date=dueDate estimated-hours=estimatedHours actual-hours=actualHours notify=notifiedUserId[] attachment=attachmentId[]"
 
 var commands = map[string]command{
+	"browse":                {args: []string{"target?"}, flags: "project branch commit! no-browser! issues! board! gantt! wiki! documents! files! git! svn! settings!"},
+	"dashboard":             {flags: "web! no-browser!"},
 	"auth login":            {flags: "method with-token!"},
 	"auth logout":           {},
 	"auth status":           {flags: "show-token!"},
@@ -104,7 +106,7 @@ var commands = map[string]command{
 var aliases = map[string]string{
 	"p": "project", "R": "repo", "X": "method", "f": "field", "F": "raw-field",
 	"b": "body", "t": "title", "d": "description", "c": "comment", "S": "status", "P": "priority", "T": "type", "a": "assignee",
-	"k": "keyword", "L": "count", "s": "space", "m": "method",
+	"k": "keyword", "L": "count", "s": "space", "m": "method", "n": "no-browser", "w": "web",
 }
 
 type optionKind int
@@ -143,7 +145,7 @@ func optionsFor(name string, cmd command) map[string]option {
 		opts["project"] = opts["project-ids"]
 		delete(opts, "project-ids")
 	}
-	if strings.HasPrefix(name, "auth ") {
+	if strings.HasPrefix(name, "auth ") || name == "browse" {
 		delete(opts, "json")
 	}
 	if name == "api" {
@@ -174,6 +176,12 @@ func execute(ctx context.Context, name string, cmd command, opts map[string]opti
 	auth := authSession{env: env, in: in, out: out, httpClient: httpClient}
 	if strings.HasPrefix(name, "auth ") {
 		return auth.run(ctx, name, host, flags)
+	}
+	switch name {
+	case "browse":
+		return auth.browse(ctx, host, last(positional), flags)
+	case "dashboard":
+		return auth.dashboard(ctx, host, flags)
 	}
 	client, err := auth.client(ctx, host)
 	if err != nil {

@@ -156,7 +156,8 @@ func (a authSession) waitForOAuth(ctx context.Context, port, state, authorizatio
 	go func() { serverErr <- server.Serve(listener) }()
 
 	fmt.Fprintf(a.out, "Authorize backlog-cli in your browser:\n%s\n", authorizationURL)
-	go openAuthBrowser(ctx, authorizationURL)
+	// The URL above is also available when automatic browser opening fails.
+	go func() { _ = openBrowser(ctx, authorizationURL) }()
 	select {
 	case callback := <-result:
 		shutdown, cancel := context.WithTimeout(context.Background(), time.Second)
@@ -170,7 +171,7 @@ func (a authSession) waitForOAuth(ctx context.Context, port, state, authorizatio
 	}
 }
 
-func openAuthBrowser(ctx context.Context, target string) {
+func openBrowser(ctx context.Context, target string) error {
 	var command *exec.Cmd
 	switch runtime.GOOS {
 	case "darwin":
@@ -180,6 +181,5 @@ func openAuthBrowser(ctx context.Context, target string) {
 	default:
 		command = exec.CommandContext(ctx, "xdg-open", target)
 	}
-	// The URL is also printed for systems without a browser opener.
-	_ = command.Run()
+	return command.Run()
 }
