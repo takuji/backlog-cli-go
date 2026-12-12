@@ -90,6 +90,10 @@ func cliFlags(opts map[string]option) []cli.Flag {
 			short = append(short, "c")
 		case "name":
 			short = append(short, "n")
+		case "key":
+			short = append(short, "k")
+		case "directory":
+			short = append(short, "d")
 		}
 		slices.Sort(short)
 

@@ -55,15 +55,28 @@ var commands = map[string]command{
 	"auth token":            {},
 	"auth refresh":          {},
 	"api":                   {args: []string{"endpoint"}},
+	"project remove-user":   {method: "DELETE", path: "projects/{project}/users", flags: "user-id=userId"},
+	"project edit":          {method: "PATCH", path: "projects/{project}", flags: "key name chart-enabled!=chartEnabled subtasking-enabled!=subtaskingEnabled project-leader-can-edit-project-leader!=projectLeaderCanEditProjectLeader text-formatting-rule=textFormattingRule archived!"},
+	"project delete":        {method: "DELETE", path: "projects/{project}", flags: "yes!"},
+	"project create":        {method: "POST", path: "projects", flags: "key name chart-enabled!=chartEnabled subtasking-enabled!=subtaskingEnabled project-leader-can-edit-project-leader!=projectLeaderCanEditProjectLeader text-formatting-rule=textFormattingRule"},
+	"project add-user":      {method: "POST", path: "projects/{project}/users", flags: "user-id=userId"},
 	"project list":          query("projects", "archived! all!"),
 	"project view":          get("projects/{project}"),
 	"project users":         get("projects/{project}/users"),
 	"project activities":    query("projects/{project}/activities", idPage+" activity-type=activityTypeId[]"),
+	"issue status":          {method: "GET", path: "issues"},
+	"issue reopen":          {method: "PATCH", path: "issues/{issue}", args: []string{"issue"}, flags: "comment notify=notifiedUserId[]"},
+	"issue delete":          {method: "DELETE", path: "issues/{issue}", args: []string{"issue"}, flags: "yes!"},
+	"issue close":           {method: "PATCH", path: "issues/{issue}", args: []string{"issue"}, flags: "comment notify=notifiedUserId[] resolution=resolutionId"},
 	"issue list":            query("issues", issueFilters+" "+page+" order sort type=issueTypeId[] category=categoryId[] version=versionId[] milestone=milestoneId[] resolution=resolutionId[] parent-issue=parentIssueId[] start-since=startDateSince start-until=startDateUntil"),
 	"issue count":           query("issues/count", issueFilters),
 	"issue view":            query("issues/{issue}", "comments!", "issue"),
 	"issue comment":         {method: "POST", path: "issues/{issue}/comments", args: []string{"issue"}, flags: "body=content notify=notifiedUserId[] attachment=attachmentId[] list!"},
 	"issue attachments":     get("issues/{issue}/attachments", "issue"),
+	"document edit":         {method: "PATCH", path: "documents/{document}", args: []string{"document"}, flags: "title emoji body=content body-file"},
+	"document delete":       {method: "DELETE", path: "documents/{document}", args: []string{"document"}, flags: "yes!"},
+	"document create":       {method: "POST", path: "documents", flags: "project=projectId title body=content emoji parent-id=parentId add-last!=addLast"},
+	"document attachments":  {method: "GET", path: "documents/{document}", args: []string{"document"}},
 	"document list":         query("documents", "project-ids=projectId[] keyword sort order "+page),
 	"document tree":         query("documents/tree", "project=projectIdOrKey"),
 	"document view":         get("documents/{document}", "document"),
@@ -71,8 +84,13 @@ var commands = map[string]command{
 	"notification count":    query("notifications/count", "already-read=alreadyRead resource-already-read=resourceAlreadyRead"),
 	"notification read":     {method: "POST", path: "notifications/{id}/markAsRead", args: []string{"id"}},
 	"notification read-all": {method: "POST", path: "notifications/markAsRead"},
+	"repo clone":            {method: "GET", path: "projects/{project}/git/repositories/{repository}", args: []string{"repository"}, flags: "directory http!"},
 	"repo list":             get("projects/{project}/git/repositories"),
 	"repo view":             get("projects/{project}/git/repositories/{repository}", "repository"),
+	"pr status":             {method: "GET", path: "projects/{project}/git/repositories/{repo}/pullRequests"},
+	"pr edit":               {method: "PATCH", path: "projects/{project}/git/repositories/{repo}/pullRequests/{number}", args: []string{"number"}, flags: "title=summary body=description assignee=assigneeId issue=issueId comment notify=notifiedUserId[]"},
+	"pr create":             {method: "POST", path: "projects/{project}/git/repositories/{repo}/pullRequests", flags: "base head=branch title=summary body=description assignee=assigneeId issue=issueId notify=notifiedUserId[] attachment=attachmentId[]"},
+	"pr comment":            {method: "POST", path: "projects/{project}/git/repositories/{repo}/pullRequests/{number}/comments", args: []string{"number"}, flags: "body=content notify=notifiedUserId[] list! edit-last!"},
 	"pr list":               query("projects/{project}/git/repositories/{repo}/pullRequests", page+" status=prStatus[] assignee=assigneeId[] issue=issueId[] created-user=createdUserId[]"),
 	"pr count":              query("projects/{project}/git/repositories/{repo}/pullRequests/count", "status=prStatus[] assignee=assigneeId[] issue=issueId[] created-user=createdUserId[]"),
 	"pr view":               get("projects/{project}/git/repositories/{repo}/pullRequests/{number}", "number"),
@@ -83,6 +101,9 @@ var commands = map[string]command{
 	"user me":               get("users/myself"),
 	"user view":             get("users/{id}", "id"),
 	"user activities":       query("users/{id}/activities", idPage+" activity-type=activityTypeId[]", "id"),
+	"wiki edit":             {method: "PATCH", path: "wikis/{wiki}", args: []string{"wiki"}, flags: "name body=content mail-notify!=mailNotify"},
+	"wiki delete":           {method: "DELETE", path: "wikis/{wiki}", args: []string{"wiki"}, flags: "mail-notify!=mailNotify yes!"},
+	"wiki create":           {method: "POST", path: "wikis", flags: "project=projectId name body=content mail-notify!=mailNotify"},
 	"wiki list":             query("wikis", "project=projectIdOrKey keyword"),
 	"wiki count":            query("wikis/count", "project=projectIdOrKey"),
 	"wiki tags":             query("wikis/tags", "project=projectIdOrKey"),
@@ -93,12 +114,25 @@ var commands = map[string]command{
 	"category create":       {method: "POST", path: "projects/{project}/categories", flags: "name"},
 	"category edit":         {method: "PATCH", path: "projects/{project}/categories/{category}", args: []string{"category"}, flags: "name"},
 	"category delete":       {method: "DELETE", path: "projects/{project}/categories/{category}", args: []string{"category"}, flags: "yes!"},
+	"milestone edit":        {method: "PATCH", path: "projects/{project}/versions/{milestone}", args: []string{"milestone"}, flags: "name description start-date=startDate release-due-date=releaseDueDate archived!"},
+	"milestone delete":      {method: "DELETE", path: "projects/{project}/versions/{milestone}", args: []string{"milestone"}, flags: "yes!"},
+	"milestone create":      {method: "POST", path: "projects/{project}/versions", flags: "name description start-date=startDate release-due-date=releaseDueDate"},
 	"milestone list":        get("projects/{project}/versions"),
+	"issue-type edit":       {method: "PATCH", path: "projects/{project}/issueTypes/{issueType}", args: []string{"issueType"}, flags: "name color"},
+	"issue-type delete":     {method: "DELETE", path: "projects/{project}/issueTypes/{issueType}", args: []string{"issueType"}, flags: "substitute-issue-type-id=substituteIssueTypeId yes!"},
+	"issue-type create":     {method: "POST", path: "projects/{project}/issueTypes", flags: "name color"},
 	"issue-type list":       get("projects/{project}/issueTypes"),
 	"space activities":      query("space/activities", idPage+" activity-type=activityTypeId[]"),
+	"status edit":           {method: "PATCH", path: "projects/{project}/statuses/{status}", args: []string{"status"}, flags: "name color"},
+	"status delete":         {method: "DELETE", path: "projects/{project}/statuses/{status}", args: []string{"status"}, flags: "substitute-status-id=substituteStatusId yes!"},
+	"status create":         {method: "POST", path: "projects/{project}/statuses", flags: "name color"},
 	"status list":           get("projects/{project}/statuses"),
+	"star remove":           {method: "DELETE", path: "stars/{star}", args: []string{"star"}},
+	"star add":              {method: "POST", path: "stars", flags: "issue=issueId comment=commentId wiki=wikiId pr-comment=pullRequestCommentId"},
 	"star list":             get("users/{user?}/stars", "user?"),
 	"star count":            query("users/{user?}/stars/count", "since until", "user?"),
+	"watching delete":       {method: "DELETE", path: "watchings/{watching}", args: []string{"watching"}, flags: "yes!"},
+	"watching add":          {method: "POST", path: "watchings", flags: "issue=issueIdOrKey note"},
 	"watching list":         get("users/{user?}/watchings"),
 	"watching view":         get("watchings/{id}", "id"),
 	"watching read":         {method: "POST", path: "watchings/{id}/markAsRead", args: []string{"id"}},
@@ -192,6 +226,13 @@ func execute(ctx context.Context, name string, cmd command, opts map[string]opti
 			return err
 		}
 	}
+	rules, groupCommand := groupCommandInputs[name]
+	if groupCommand {
+		proceed, err := prepareGroupInputs(rules, flags, positional, env, in, out)
+		if err != nil || !proceed {
+			return err
+		}
+	}
 	client, err := auth.client(ctx, host)
 	if err != nil {
 		return err
@@ -232,6 +273,9 @@ func execute(ctx context.Context, name string, cmd command, opts map[string]opti
 	}
 	if err != nil {
 		return err
+	}
+	if groupCommand {
+		return runGroupCommand(ctx, name, client, method, path, params, flags, in, out)
 	}
 	data, err := request(ctx, client, method, path, params, flags["silent"] != nil)
 	if err != nil || len(data) == 0 {
@@ -311,7 +355,7 @@ func prepare(ctx context.Context, client *backlog.Client, cmd command, opts map[
 	for name, values := range flags {
 		key := opts[name].key
 		switch name {
-		case "project", "repo", "comments", "list", "yes":
+		case "project", "repo", "comments", "list", "yes", "edit-last", "body-file", "directory", "http":
 			continue
 		}
 		if key == "" {
