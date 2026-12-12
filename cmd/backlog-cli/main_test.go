@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -83,4 +84,35 @@ func newTestClient(handler http.HandlerFunc) *http.Client {
 		handler.ServeHTTP(recorder, r)
 		return recorder.Result(), nil
 	})}
+}
+
+func TestAPIJSONOption(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		path string
+		want string
+	}{
+		{"omitted fields before another flag", []string{"api", "issues", "--json", "-X", "GET"}, "/api/v2/issues", `{"id":1,"summary":"one","extra":true}`},
+		{"omitted fields at end", []string{"api", "issues", "--json"}, "/api/v2/issues", `{"id":1,"summary":"one","extra":true}`},
+		{"comma separated fields", []string{"api", "--json=id,summary", "issues"}, "/api/v2/issues", `{"id":1,"summary":"one"}`},
+		{"literal positional argument", []string{"api", "--", "--json"}, "/api/v2/--json", `{"id":1,"summary":"one","extra":true}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := newTestClient(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != tc.path || r.Method != http.MethodGet {
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+				}
+				fmt.Fprint(w, `{"id":1,"summary":"one","extra":true}`)
+			})
+			var out bytes.Buffer
+			if err := run(t.Context(), tc.args, testEnv, strings.NewReader(""), &out, client); err != nil {
+				t.Fatal(err)
+			}
+			var compact bytes.Buffer
+			if err := json.Compact(&compact, out.Bytes()); err != nil || compact.String() != tc.want {
+				t.Fatalf("output = %s, want %s", &out, tc.want)
+			}
+		})
+	}
 }

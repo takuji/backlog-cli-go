@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
-	"sort"
 	"strings"
 
 	backlog "github.com/takuji/backlog-api-client-go"
@@ -105,7 +104,7 @@ var commands = map[string]command{
 var aliases = map[string]string{
 	"p": "project", "R": "repo", "X": "method", "f": "field", "F": "raw-field",
 	"b": "body", "t": "title", "d": "description", "c": "comment", "S": "status", "P": "priority", "T": "type", "a": "assignee",
-	"k": "keyword", "L": "count", "s": "space", "h": "help", "m": "method",
+	"k": "keyword", "L": "count", "s": "space", "m": "method",
 }
 
 type optionKind int
@@ -113,7 +112,6 @@ type optionKind int
 const (
 	value optionKind = iota
 	toggle
-	optional
 )
 
 type option struct {
@@ -123,7 +121,7 @@ type option struct {
 
 func optionsFor(name string, cmd command) map[string]option {
 	opts := map[string]option{
-		"help": {kind: toggle}, "space": {kind: value}, "json": {kind: optional},
+		"space": {}, "json": {},
 	}
 	for _, name := range []string{"project", "repo"} {
 		if strings.Contains(cmd.path, "{"+name+"}") {
@@ -157,51 +155,6 @@ func optionsFor(name string, cmd command) map[string]option {
 	return opts
 }
 
-func parse(args []string, opts map[string]option) (map[string][]string, []string, error) {
-	flags := make(map[string][]string)
-	var positional []string
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			positional = append(positional, args[i+1:]...)
-			break
-		}
-		if !strings.HasPrefix(arg, "-") || arg == "-" {
-			positional = append(positional, arg)
-			continue
-		}
-		name, val, assigned := strings.Cut(strings.TrimPrefix(arg, "-"), "=")
-		if long, ok := strings.CutPrefix(name, "-"); ok {
-			name = long
-		} else if alias, ok := aliases[name]; ok {
-			name = alias
-		} else {
-			return nil, nil, fmt.Errorf("unknown option %s", arg)
-		}
-		opt, ok := opts[name]
-		if !ok {
-			return nil, nil, fmt.Errorf("unknown option %s", arg)
-		}
-		switch opt.kind {
-		case toggle:
-			if assigned {
-				return nil, nil, fmt.Errorf("--%s takes no value", name)
-			}
-			val = "true"
-		case value, optional:
-			if !assigned && i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
-				i++
-				val, assigned = args[i], true
-			}
-			if opt.kind == value && !assigned {
-				return nil, nil, fmt.Errorf("--%s requires a value", name)
-			}
-		}
-		flags[name] = append(flags[name], val)
-	}
-	return flags, positional, nil
-}
-
 func last(values []string) string {
 	if len(values) == 0 {
 		return ""
@@ -209,32 +162,7 @@ func last(values []string) string {
 	return values[len(values)-1]
 }
 
-func run(ctx context.Context, args []string, env func(string) string, in io.Reader, out io.Writer, httpClient *http.Client) error {
-	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" {
-		return help(out, "")
-	}
-	name, rest := args[0], args[1:]
-	cmd, ok := commands[name]
-	if !ok && len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
-		name, rest = name+" "+rest[0], rest[1:]
-		cmd, ok = commands[name]
-	}
-	if !ok {
-		for key := range commands {
-			if strings.HasPrefix(key, name+" ") && (len(rest) == 0 || rest[0] == "--help" || rest[0] == "-h") {
-				return help(out, name+" ")
-			}
-		}
-		return fmt.Errorf("unknown command %q. See backlog-cli --help", name)
-	}
-	opts := optionsFor(name, cmd)
-	flags, positional, err := parse(rest, opts)
-	if err != nil {
-		return err
-	}
-	if flags["help"] != nil {
-		return help(out, name)
-	}
+func execute(ctx context.Context, name string, cmd command, opts map[string]option, flags map[string][]string, positional []string, env func(string) string, in io.Reader, out io.Writer, httpClient *http.Client) error {
 	required := len(cmd.args)
 	if required > 0 && strings.HasSuffix(cmd.args[required-1], "?") {
 		required--
@@ -437,41 +365,18 @@ func prepare(ctx context.Context, client *backlog.Client, cmd command, opts map[
 	return path, params, nil
 }
 
-func help(out io.Writer, prefix string) error {
-	if cmd, ok := commands[prefix]; ok {
-		opts := optionsFor(prefix, cmd)
-		names := make([]string, 0, len(opts))
-		for name := range opts {
-			names = append(names, "--"+name)
-		}
-		sort.Strings(names)
-		_, err := fmt.Fprintf(out, "Usage: %s\nOptions: %s\n", usage(prefix, cmd), strings.Join(names, ", "))
-		return err
-	}
-	lines := []string{"Backlog command-line client", "", "Commands:"}
-	var names []string
-	for name := range commands {
-		if strings.HasPrefix(name, prefix) {
-			names = append(names, name)
-		}
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		lines = append(lines, "  "+usage(name, commands[name]))
-	}
-	lines = append(lines, "", "Run backlog-cli auth login or set BACKLOG_SPACE and BACKLOG_API_KEY to authenticate.")
-	_, err := fmt.Fprintln(out, strings.Join(lines, "\n"))
-	return err
+func usage(name string, cmd command) string {
+	return strings.TrimSpace("backlog-cli "+name+" "+argsUsage(cmd)) + " [options]"
 }
 
-func usage(name string, cmd command) string {
-	line := "backlog-cli " + name
+func argsUsage(cmd command) string {
+	var args []string
 	for _, arg := range cmd.args {
 		if optional, ok := strings.CutSuffix(arg, "?"); ok {
-			line += " [" + optional + "]"
+			args = append(args, "["+optional+"]")
 		} else {
-			line += " <" + arg + ">"
+			args = append(args, "<"+arg+">")
 		}
 	}
-	return line + " [options]"
+	return strings.Join(args, " ")
 }
